@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="th"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>รายรับรายจ่าย</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#1d4ed8">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="รายรับรายจ่าย">
+<style>
+:root{--bg:#f3f5f4;--card:#fff;--ink:#17211d;--mute:#66736d;--line:#dde3e0;--in:#13795b;--out:#b9432f;--acc:#17211d}
+@media(prefers-color-scheme:dark){:root{--bg:#111513;--card:#1b211e;--ink:#eef2f0;--mute:#98a59f;--line:#2e3732;--in:#52c79c;--out:#f08a74;--acc:#eef2f0}}
+:root[data-theme=dark]{--bg:#111513;--card:#1b211e;--ink:#eef2f0;--mute:#98a59f;--line:#2e3732;--in:#52c79c;--out:#f08a74;--acc:#eef2f0}
+:root[data-theme=light]{--bg:#f3f5f4;--card:#fff;--ink:#17211d;--mute:#66736d;--line:#dde3e0;--in:#13795b;--out:#b9432f;--acc:#17211d}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,"Noto Sans Thai",sans-serif}
+main{max-width:480px;margin:auto;padding:12px 14px 96px}
+button,input,select{font:inherit;color:inherit}button{cursor:pointer;border:1px solid var(--line);background:var(--card);border-radius:12px;min-height:44px;padding:6px 14px}
+button:disabled{opacity:.4}.card{background:var(--card);border-radius:16px;padding:14px;margin-top:12px}
+.in{color:var(--in)}.out{color:var(--out)}.mute{color:var(--mute);font-size:14px}
+.row{display:flex;justify-content:space-between;align-items:center;gap:10px}
+</style></head><body>
+<main>
+<div class="row"><button id="prev" aria-label="เดือนก่อน">‹</button><b id="mname"></b><button id="next" aria-label="เดือนถัดไป">›</button></div>
+<div class="card"><div class="mute">คงเหลือเดือนนี้</div><div id="bal" style="font-size:34px;font-weight:700;font-variant-numeric:tabular-nums">0</div>
+<div class="row"><div><div class="mute">▲ รายรับ</div><b class="in" id="sin">0</b></div><div style="text-align:right"><div class="mute">▼ รายจ่าย</div><b class="out" id="sout">0</b></div></div></div>
+<div id="status" class="mute" role="status" style="margin-top:8px">กำลังโหลดข้อมูล…</div>
+<div class="card" id="catbox" hidden><b>จ่ายไปกับอะไร</b><div id="cats"></div></div>
+<div id="list"></div>
+<button id="csv" hidden style="width:100%;margin-top:16px">ดาวน์โหลดเดือนนี้ (CSV)</button>
+</main>
+<style>
+.bar{height:6px;border-radius:3px;background:var(--out);margin-bottom:6px}
+.day{margin:16px 4px 0}.item{width:100%;text-align:left;margin-top:6px;display:flex;justify-content:space-between;gap:10px}
+.item span:first-child{min-width:0;overflow-wrap:anywhere}.item b{white-space:nowrap}
+#fab{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(16px + env(safe-area-inset-bottom,0px));width:min(452px,calc(100% - 28px));min-height:54px;background:var(--acc);color:var(--bg);font-weight:700;border:0}
+dialog{width:min(480px,100%);max-width:100%;margin:auto auto 0;border:0;border-radius:20px 20px 0 0;background:var(--card);color:var(--ink);padding:16px;max-height:92vh}
+dialog::backdrop{background:#0008}
+.field{width:100%;min-height:46px;border:1px solid var(--line);border-radius:12px;background:var(--bg);padding:8px 12px;margin-top:10px}
+.seg,.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.seg button{flex:1}
+[aria-pressed=true]{background:var(--acc);color:var(--bg)}
+</style>
+<button id="fab" disabled>+ บันทึกรายการ</button>
+<dialog id="dlg"><form id="form" novalidate>
+<div class="seg"><button type="button" data-t="out">รายจ่าย</button><button type="button" data-t="in">รายรับ</button></div>
+<input class="field" id="amt" inputmode="decimal" placeholder="จำนวนเงิน (บาท)" aria-label="จำนวนเงิน" style="font-size:24px">
+<div class="chips" id="chips"></div>
+<input class="field" id="note" placeholder="หมายเหตุ (ไม่ใส่ก็ได้)" maxlength="120" aria-label="หมายเหตุ">
+<input class="field" id="date" type="date" aria-label="วันที่">
+<div id="err" class="out" role="alert"></div>
+<div class="seg"><button type="button" id="del">ลบ</button><button type="button" id="cancel">ยกเลิก</button><button type="submit" aria-pressed="true">บันทึก</button></div>
+</form></dialog>
+<style>
+.card:has(#bal){background:#1d4ed8;color:#fff}.card:has(#bal) .mute{color:#fff}
+#bal,#bal.out{color:#fff}
+.card:has(#bal) .row{margin-top:8px}
+.card:has(#bal) .row>div{flex:1;border-radius:12px;padding:8px 12px;background:#13795b}
+.card:has(#bal) .row>div+div{background:#b9432f}
+#sin,#sout{color:#fff;font-size:20px}
+.item{border-left:6px solid var(--out);background:color-mix(in srgb,var(--out) 10%,var(--card))}
+.item:has(b.in){border-left-color:var(--in);background:color-mix(in srgb,var(--in) 12%,var(--card))}
+[data-t=in][aria-pressed=true]{background:#13795b;color:#fff}
+[data-t=out][aria-pressed=true]{background:#b9432f;color:#fff}
+#form [type=submit],#fab{background:#1d4ed8;color:#fff}
+#del{color:var(--out)}
+</style>
+<script>
+const $=id=>document.getElementById(id);
+const CATS={out:["อาหาร","เดินทาง","ของใช้","ค่าน้ำค่าไฟ","โทรศัพท์/เน็ต","สุขภาพ","ทำบุญ","อื่นๆ"],in:["เงินเดือน","ค่าตอบแทน","ขายของ","ได้รับให้","อื่นๆ"]};
+const ICON={"อาหาร":"🍚","เดินทาง":"🚗","ของใช้":"🛒","ค่าน้ำค่าไฟ":"💡","โทรศัพท์/เน็ต":"📱","สุขภาพ":"💊","ทำบุญ":"🙏","เงินเดือน":"💼","ค่าตอบแทน":"💵","ขายของ":"🏪","ได้รับให้":"🎁","อื่นๆ":"📌"};
+const label=c=>(ICON[c]||"📌")+" "+c;
+const pad=n=>String(n).padStart(2,"0");
+const today=()=>{const d=new Date();return d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate())};
+const money=n=>(n/100).toLocaleString("th-TH",{maximumFractionDigits:2});
+let months={},cur=today().slice(0,7),col=null,type="out",cat="",editing=null,armed=false;
+const dirty={},chain={};
+const items=m=>(months[m]&&months[m].items)||[];
+function el(tag,text,cls){const e=document.createElement(tag);if(text!=null)e.textContent=text;if(cls)e.className=cls;return e}
+function render(){
+ const [y,m]=cur.split("-").map(Number);
+ $("mname").textContent=new Date(y,m-1,1).toLocaleDateString("th-TH",{month:"long",year:"numeric"});
+ const list=[...items(cur)].sort((a,b)=>b.date.localeCompare(a.date)||b.ts-a.ts);
+ let i=0,o=0;const by={};
+ list.forEach(x=>{if(x.type==="in")i+=x.satang;else{o+=x.satang;by[x.cat]=(by[x.cat]||0)+x.satang}});
+ $("sin").textContent=money(i);$("sout").textContent=money(o);$("bal").textContent=money(i-o);$("bal").className=i<o?"out":"";
+ $("catbox").hidden=!o;$("cats").replaceChildren();
+ Object.entries(by).sort((a,b)=>b[1]-a[1]).forEach(([k,v])=>{const r=el("div",null,"row");r.append(el("span",label(k)),el("span",money(v)));const b=el("div",null,"bar");b.style.width=Math.max(2,v/o*100)+"%";$("cats").append(r,b)});
+ const L=$("list");L.replaceChildren();let day="";
+ if(!list.length)L.append(el("p","ยังไม่มีรายการในเดือนนี้ กด “บันทึกรายการ” ด้านล่างเพื่อเริ่ม","mute"));
+ list.forEach(x=>{
+  if(x.date!==day){day=x.date;L.append(el("div",new Date(day+"T00:00").toLocaleDateString("th-TH",{weekday:"short",day:"numeric",month:"short"}),"day mute"))}
+  const b=el("button",null,"item");b.append(el("span",label(x.cat)+(x.note?" · "+x.note:"")),el("b",(x.type==="in"?"+":"−")+money(x.satang),x.type));b.onclick=()=>open(x);L.append(b)});
+}
+function persist(m){
+ const body={items:items(m)};
+ if(!col){try{localStorage.setItem("money-v1",JSON.stringify(months))}catch(e){$("status").textContent="บันทึกลงเครื่องไม่ได้ รายการจะหายเมื่อปิดหน้า"}return}
+ dirty[m]=(dirty[m]||0)+1;$("status").textContent="กำลังบันทึก…";
+ chain[m]=(chain[m]||Promise.resolve()).then(()=>col.doc(m).set(body)).then(()=>{dirty[m]--;if(!Object.values(dirty).some(Boolean))$("status").textContent="บันทึกแล้ว"},()=>{$("status").textContent="บันทึกไม่สำเร็จ ตรวจอินเทอร์เน็ต แล้วเปิดรายการนั้นกดบันทึกอีกครั้ง"});
+}
+function paint(){
+ document.querySelectorAll("[data-t]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.t===type));
+ $("chips").replaceChildren(...CATS[type].map(c=>{const b=el("button",label(c));b.type="button";b.setAttribute("aria-pressed",c===cat);b.onclick=()=>{cat=c;paint()};return b}));
+}
+function open(x){
+ editing=x||null;armed=false;type=x?x.type:"out";cat=x?x.cat:"";
+ $("amt").value=x?x.satang/100:"";$("note").value=x?x.note:"";$("date").value=x?x.date:today();
+ $("del").hidden=!x;$("del").textContent="ลบ";$("err").textContent="";paint();$("dlg").showModal();if(!x)$("amt").focus();
+}
+function remove(x){const m=x.date.slice(0,7);months[m]={items:items(m).filter(y=>y.id!==x.id)};return m}
+$("form").onsubmit=e=>{
+ e.preventDefault();
+ const n=Number($("amt").value.replace(/,/g,"").trim()),date=$("date").value;
+ if(!(n>0&&n<1e10)){$("err").textContent="ใส่จำนวนเงินเป็นตัวเลขมากกว่า 0";return}
+ if(!cat){$("err").textContent="เลือกหมวดก่อน";return}
+ if(!date){$("err").textContent="เลือกวันที่ก่อน";return}
+ const old=editing?remove(editing):null,m=date.slice(0,7);
+ months[m]={items:[...items(m),{id:editing?editing.id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),type,cat,date,satang:Math.round(n*100),note:$("note").value.trim(),ts:editing?editing.ts:Date.now()}]};
+ persist(m);if(old&&old!==m)persist(old);cur=m;$("dlg").close();render();
+};
+$("del").onclick=()=>{if(!armed){armed=true;$("del").textContent="ยืนยันลบ";return}const m=remove(editing);persist(m);$("dlg").close();render()};
+$("cancel").onclick=()=>$("dlg").close();
+document.querySelectorAll("[data-t]").forEach(b=>b.onclick=()=>{type=b.dataset.t;cat="";paint()});
+$("fab").onclick=()=>open();
+const shift=d=>{const [y,m]=cur.split("-").map(Number),t=new Date(y,m-1+d,1);cur=t.getFullYear()+"-"+pad(t.getMonth()+1);render()};
+$("prev").onclick=()=>shift(-1);$("next").onclick=()=>shift(1);
+function ready(msg){$("status").textContent=msg;$("fab").disabled=false;render()}
+function local(){try{months=JSON.parse(localStorage.getItem("money-v1"))||{}}catch(e){}ready("ข้อมูลเก็บไว้ในโทรศัพท์เครื่องนี้ ไม่ส่งไปที่ไหน")}
+render();local();
+$("csv").hidden=false;
+$("csv").onclick=()=>{
+ const q=s=>'"'+String(s).replace(/^[=+\-@]/,"'$&").replace(/"/g,'""')+'"';
+ const rows=[["วันที่","ประเภท","หมวด","จำนวนเงิน","หมายเหตุ"],...[...items(cur)].sort((a,b)=>a.date.localeCompare(b.date)).map(x=>[x.date,x.type==="in"?"รายรับ":"รายจ่าย",x.cat,x.satang/100,x.note])];
+ const a=document.createElement("a");a.href=URL.createObjectURL(new Blob(["\ufeff"+rows.map(r=>r.map(q).join(",")).join("\r\n")],{type:"text/csv"}));
+ a.download="money-"+cur+".csv";document.body.append(a);a.click();a.remove();
+};
+if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
+</script></body></html>
